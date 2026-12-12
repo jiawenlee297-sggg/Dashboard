@@ -7,7 +7,7 @@ on:
     - cron: "30 9 * * 1-5"
   push:
     branches: [main]
-    paths: ["*.html", ".github/workflows/refresh.yml"]
+    paths: ["*.html", "*.js", ".github/workflows/refresh.yml"]
 permissions:
   contents: write
   pages: write
@@ -37,7 +37,7 @@ jobs:
       - name: Build site
         run: |
           mkdir -p _site/data
-          cp index.html krw.html sgd.html _site/
+          cp index.html krw.html sgd.html lab.js _site/
           cp data/krw.json data/sgd.json _site/data/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
