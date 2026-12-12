@@ -96,12 +96,11 @@ footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
 <header><div class="wrap">
   <div><a href="./" style="color:#aab3bb;font-size:13px;text-decoration:none">&larr; All dashboards</a><h1>SGD rates monitor</h1><p id="asof">Loading data…</p></div>
   <div class="ctl">
-    <label for="lb" style="font-size:13px;color:#aab3bb">Lookback</label>
-    <select id="lb"><option value="63">3M</option><option value="126">6M</option><option value="252" selected>1Y</option><option value="504">2Y</option></select>
+    <span class="ctl" id="lbBox"></span>
     <button class="btn red" id="refresh" type="button">Refresh</button>
   </div>
 </div></header>
-<div class="wrap"><nav class="scroll"><a href="#levels">Levels</a><a href="#signals">Signals</a><a href="#usd">USD &amp; SOFR link</a><a href="#curve">Curves</a><a href="#corr">Correlation</a><a href="#news">News</a><a href="#data">Data &amp; sources</a></nav></div>
+<div class="wrap"><nav class="scroll"><a href="#levels">Levels</a><a href="#signals">Signals</a><a href="#usd">USD &amp; SOFR link</a><a href="#curve">Curves</a><a href="#lab">Spread lab</a><a href="#ideas">Trade ideas</a><a href="#corr">Correlation</a><a href="#news">News</a><a href="#data">Data &amp; sources</a></nav></div>
 
 <main class="wrap">
 <div id="notices"></div>
@@ -139,6 +138,8 @@ footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
 </div>
 </section>
 
+<section id="lab"></section>
+
 <section id="curve"><h2>Curves</h2><p class="sub">SGS today against one week and one month ago, and SGD against USD across the curve.</p>
 <div class="two"><div class="card"><h3>SGS curve</h3><div class="chart" id="sgsCurve"></div><div class="legend" id="sgsLeg"></div></div>
 <div class="card"><h3>SGD vs USD curves today</h3><div class="chart" id="xCurve"></div><div class="legend" id="xLeg"></div></div></div>
@@ -164,6 +165,7 @@ footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
 <footer class="wrap">Free public data, end of day. Not investment advice: signals are statistical mean-reversion flags and ignore carry, roll-down, supply, auction and event risk.</footer>
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="card"><h3 id="dlgT">Refresh market data</h3><div id="dlgB" style="font-size:14px"></div><div class="ctl" style="margin-top:10px;justify-content:flex-end"><button class="btn" id="dlgX" type="button" style="background:var(--ink);color:var(--panel)">Close</button></div></div></div>
 
+<script src="lab.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -209,20 +211,20 @@ const toMap=pts=>new Map(pts);
 function betaOf(a,b,n){ // daily-change regression of a on b over last n joint obs
   const A=S[a]?.data,B=S[b]?.data;if(!A||!B)return null;const mb=toMap(B);const j=A.filter(([d])=>mb.has(d)).map(([d,v])=>[d,v,mb.get(d)]);
   const ch=[];for(let i=1;i<j.length;i++)ch.push([j[i][0],(j[i][1]-j[i-1][1])*100,(j[i][2]-j[i-1][2])*100]);
-  const w=ch.slice(-n);if(w.length<20)return null;const k=w.length,mx=w.reduce((s,x)=>s+x[2],0)/k,my=w.reduce((s,x)=>s+x[1],0)/k;
+  const w=n==='win'?RVLab.cut(ch):ch.slice(-n);if(w.length<20)return null;const k=w.length,mx=w.reduce((s,x)=>s+x[2],0)/k,my=w.reduce((s,x)=>s+x[1],0)/k;
   let sxy=0,sxx=0,syy=0;for(const [,y,x] of w){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2;syy+=(y-my)**2}
   const beta=sxx?sxy/sxx:0,r=sxx&&syy?sxy/Math.sqrt(sxx*syy):0;return {beta,r,r2:r*r,n:k,ch,joint:j};
 }
 function spreadPts(sp){
-  if(sp.beta){const b=betaOf(sp.beta[0],sp.beta[1],lb);if(!b)return null;sp._b=b.beta;return b.joint.map(([d,a,u])=>[d,+((a-b.beta*u)*100).toFixed(2)])}
+  if(sp.beta){const b=betaOf(sp.beta[0],sp.beta[1],'win');if(!b)return null;sp._b=b.beta;return b.joint.map(([d,a,u])=>[d,+((a-b.beta*u)*100).toFixed(2)])}
   if(sp.w.some(([k])=>!S[k]))return null;
   const maps=sp.w.map(([k])=>toMap(S[k].data));const base=S[sp.w[0][0]].data;
   return base.filter(([d])=>maps.every(m=>m.has(d))).map(([d])=>[d,+(sp.w.reduce((s,[,wt],i)=>s+wt*maps[i].get(d),0)*100).toFixed(2)]);
 }
 const needs=sp=>(sp.beta||sp.w.map(x=>x[0])).filter(k=>!S[k]);
 function stats(pts,n){
-  const w=pts.slice(-n),v=w.map(p=>p[1]),m=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,v.length-1));
-  const last=v[v.length-1],z=sd?(last-m)/sd:0,pct=v.filter(x=>x<=last).length/v.length*100;
+  const w0=RVLab.cut(pts),w=w0.length>=10?w0:pts.slice(-10),v=w.map(p=>p[1]),m=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,v.length-1));
+  const last=pts[pts.length-1][1],z=sd?(last-m)/sd:0,pct=v.filter(x=>x<=last).length/v.length*100;
   const back=(k)=>pts.length>k?last-pts[pts.length-1-k][1]:null;
   let hits=0,tot=0;for(let i=0;i<v.length-20;i++){const zi=(v[i]-m)/sd;if(Math.abs(zi)>=2&&(i===0||Math.abs((v[i-1]-m)/sd)<2)){tot++;for(let j=i+1;j<=i+20;j++){if(Math.abs((v[j]-m)/sd)<=1){hits++;break}}}}
   const z5=pts.length>5&&sd?(pts[pts.length-6][1]-m)/sd:z;
@@ -250,7 +252,7 @@ function idea(sp,st){
   const tgt=st.m,stop=st.m+Math.sign(st.z)*3*st.sd;
   return {lvl,wide,trade,text:`${sp.n} is ${Math.abs(st.z).toFixed(1)} SD ${wide?'wide':'tight'} of its ${lbl()} mean (${st.last.toFixed(1)} vs ${st.m.toFixed(1)} bp), ${mom}.`,tgt,stop};
 }
-const lbl=()=>({63:'3M',126:'6M',252:'1Y',504:'2Y'})[lb];
+const lbl=()=>RVLab.label();
 
 // ---------- chart
 function lineChart(el,lines,opt={}){
@@ -327,20 +329,20 @@ function spreadKind(sp){const ks=sp.beta||sp.w.map(x=>x[0]),kinds=ks.map(k=>S[k]
 function renderSpread(){
   const r=rows.find(r=>r.sp.id===sel&&r.st);if(!r){lineChart($('#spreadChart'),[{pts:[],c:'',n:''}],{empty:'No spread data yet'});$('#ideaBox').innerHTML='';$('#chT').textContent='Spread';$('#chS').textContent='';return}
   const {sp,st}=r;$('#chT').textContent=sp.n;$('#chS').textContent=`${lbl()} window · mean ${st.m.toFixed(1)} · SD ${st.sd.toFixed(1)} · z ${st.z.toFixed(2)}${sp.beta?` · β ${sp._b.toFixed(2)}`:''}`;
-  lineChart($('#spreadChart'),[{pts:st.w,c:'var(--blue)',n:sp.n}],{bands:{m:st.m,sd:st.sd},fmt:v=>v.toFixed(0),h:280,zero:true});
+  lineChart($('#spreadChart'),[{pts:RVLab.since(r.pts),c:'var(--blue)',n:sp.n}],{bands:{m:st.m,sd:st.sd},fmt:v=>v.toFixed(0),h:280,zero:true});
   const i=idea(sp,st);
   $('#ideaBox').innerHTML=i?`<div class="idea ${i.lvl==1?'watch':''}"><p><b>${i.lvl==2?'Strong':'Watch'}:</b> ${esc(i.text)}</p><p><b>Idea:</b> ${esc(i.trade)}</p><p style="color:var(--mute)">Target the mean (${i.tgt.toFixed(1)} bp); stop at 3 SD (${i.stop.toFixed(1)} bp). Size so the stop is a loss you accept.</p></div>`:`<p class="sub" style="margin-top:8px">Within 1 SD of its mean: no mean-reversion signal.</p>`;
 }
 // ---------- USD / SOFR linkage
 function renderUSD(){
   const shock=+$('#shock').value||0,ten=['2Y','5Y','10Y','30Y'];
-  $('#betaT tbody').innerHTML=ten.map(t=>{const b=betaOf('SGS'+t,'xUST'+t,lb),b60=betaOf('SGS'+t,'xUST'+t,60);if(!b)return`<tr style="cursor:default"><td>${t}</td><td colspan="7" style="text-align:left">Needs SGS ${t} and UST ${t}</td></tr>`;
+  $('#betaT tbody').innerHTML=ten.map(t=>{const b=betaOf('SGS'+t,'xUST'+t,'win'),b60=betaOf('SGS'+t,'xUST'+t,60);if(!b)return`<tr style="cursor:default"><td>${t}</td><td colspan="7" style="text-align:left">Needs SGS ${t} and UST ${t}</td></tr>`;
     const sp=SPREADS.find(s=>s.id==='x'+t.replace('Y',''));const pts=sp&&spreadPts(sp),st=pts&&pts.length>30?stats(pts,lb):null;
     return`<tr data-t="${t}" style="cursor:pointer"><td><b>${t}</b></td><td>${b.beta.toFixed(2)}</td><td>${b.r.toFixed(2)}</td><td>${b.r2.toFixed(2)}</td><td>${b60?b60.beta.toFixed(2):'–'}</td><td>${(shock*b.beta>0?'+':'')+(shock*b.beta).toFixed(1)} bp</td><td>${st?st.last.toFixed(0):'–'}</td><td>${st?(st.z>0?'+':'')+st.z.toFixed(2):'–'}</td></tr>`}).join('');
   renderBetaChart();
   // SORA vs SOFR
   const a=S.SORA3M?.data,b=S.SOFR90?.data;
-  if(a&&b){const mb=toMap(b),j=a.filter(([d])=>mb.has(d)).slice(-lb);
+  if(a&&b){const mb=toMap(b),jj=a.filter(([d])=>mb.has(d)),j0=RVLab.cut(jj),j=j0.length>1?j0:jj.slice(-10);
     lineChart($('#soraChart'),[{pts:j.map(([d,v])=>[d,v]),c:'var(--blue)',n:'SORA 3M comp'},{pts:j.map(([d])=>[d,mb.get(d)]),c:'var(--orange)',n:'SOFR 90D avg'}],{fmt:v=>v.toFixed(2),h:220});
     const L=j.at(-1),sp=(L[1]-mb.get(L[0]))*100,on=S.SORA&&S.SOFR?(S.SORA.data.at(-1)[1]-S.SOFR.data.at(-1)[1])*100:null;
     const sp1=SPREADS.find(s=>s.id==='sofr3'),st=stats(spreadPts(sp1),lb);
@@ -352,11 +354,11 @@ function renderUSD(){
 function renderBetaChart(){
   const t=$('#bTen').value,b=betaOf('SGS'+t,'xUST'+t,1e9);if(!b){lineChart($('#betaChart'),[{pts:[],c:'',n:''}],{empty:'Not enough data',h:240});return}
   const ch=b.ch,bo=[],co=[];for(let i=60;i<=ch.length;i++){const w=ch.slice(i-60,i),mx=w.reduce((s,x)=>s+x[2],0)/60,my=w.reduce((s,x)=>s+x[1],0)/60;let sxy=0,sxx=0,syy=0;for(const [,y,x] of w){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2;syy+=(y-my)**2}const d=w[59][0];bo.push([d,sxx?sxy/sxx:0]);co.push([d,sxx&&syy?sxy/Math.sqrt(sxx*syy):0])}
-  lineChart($('#betaChart'),[{pts:bo.slice(-lb),c:'var(--blue)',n:`β SGS ${t} to UST ${t}`},{pts:co.slice(-lb),c:'var(--orange)',n:'Correlation'}],{fmt:v=>v.toFixed(1),h:240,zero:true});
+  lineChart($('#betaChart'),[{pts:RVLab.since(bo),c:'var(--blue)',n:`β SGS ${t} to UST ${t}`},{pts:RVLab.since(co),c:'var(--orange)',n:'Correlation'}],{fmt:v=>v.toFixed(1),h:240,zero:true});
 }
 function renderUsdIdeas(){
   const get=id=>{const r=rows.find(r=>r.sp.id===id);return r&&r.st?r:null};
-  const L=[];const b10=betaOf('SGS10Y','xUST10Y',lb),b2=betaOf('SGS2Y','xUST2Y',lb);
+  const L=[];const b10=betaOf('SGS10Y','xUST10Y','win'),b2=betaOf('SGS2Y','xUST2Y','win');
   if(b10)L.push(`<p><b>Directional hedge.</b> Over the ${lbl()} window SGS 10Y moved <b>${b10.beta.toFixed(2)}</b> bp per 1 bp of UST 10Y (corr ${b10.r.toFixed(2)}), and SGS 2Y moved ${b2?b2.beta.toFixed(2):'–'} per UST 2Y. To hedge SGD duration with UST futures, size the UST leg at about β times the SGS DV01; the residual is the SGD-specific risk that the β-hedged spreads in the signal table track.</p>`);
   const x10=get('x10'),bb=get('b10');
   if(x10)L.push(`<p><b>SGS vs UST level.</b> SGS 10Y trades ${x10.st.last.toFixed(0)} bp vs UST (z ${x10.st.z.toFixed(1)}). Because β is below 1, the spread mostly widens when UST rally and tightens when they sell off, so a raw SGS−UST z-score partly restates the US move. ${bb?`The β-hedged version strips that out and sits at z ${bb.st.z.toFixed(1)}${Math.abs(bb.st.z)>=1?', which is the cleaner relative value read':', so there is little SGD-specific mispricing'}.`:''}</p>`);
@@ -387,7 +389,7 @@ function renderCorr(){
   const ks=CORR.map(c=>c[0]).filter(k=>S[k]);
   const col=r=>{if(r==null)return'transparent';const a=Math.min(1,Math.abs(r));return r>0?`rgba(232,37,26,${a*.75})`:`rgba(37,125,224,${a*.75})`};
   let h=`<thead><tr><th></th>${ks.map(k=>`<th style="text-align:center">${esc(nm(k))}</th>`).join('')}</tr></thead><tbody>`;
-  for(const a of ks){h+=`<tr><td><b>${esc(nm(a))}</b></td>`;for(const b of ks){const p=pairs(a,b).slice(-lb),r=a===b?1:corr(p.map(x=>x[1]),p.map(x=>x[2]));h+=`<td style="background:${col(r)};${r!=null&&Math.abs(r)>.55?'color:#fff;font-weight:600':''}" title="${esc(nm(a))} vs ${esc(nm(b))}: n=${p.length}">${r==null?'–':r.toFixed(2)}</td>`}h+='</tr>'}
+  for(const a of ks){h+=`<tr><td><b>${esc(nm(a))}</b></td>`;for(const b of ks){const p=RVLab.cut(pairs(a,b)),r=a===b?1:corr(p.map(x=>x[1]),p.map(x=>x[2]));h+=`<td style="background:${col(r)};${r!=null&&Math.abs(r)>.55?'color:#fff;font-weight:600':''}" title="${esc(nm(a))} vs ${esc(nm(b))}: n=${p.length}">${r==null?'–':r.toFixed(2)}</td>`}h+='</tr>'}
   $('#heat').innerHTML=ks.length>1?h+'</tbody>':'<tr><td>Not enough series yet.</td></tr>';
   const opts=ks.map(k=>`<option value="${k}">${esc(nm(k))}</option>`).join('');
   for(const [id,def] of [['#cA',ks.includes('SGS10Y')?'SGS10Y':ks[0]],['#cB',ks.includes('xUST10Y')?'xUST10Y':ks[1]]]){const el=$(id),v=el.value;el.innerHTML=opts;el.value=ks.includes(v)?v:def}
@@ -396,7 +398,7 @@ function renderCorr(){
 function renderRoll(){
   const a=$('#cA').value,b=$('#cB').value;if(!a||!b||a===b){lineChart($('#rollChart'),[{pts:[],c:'',n:''}],{empty:'Pick two different series',h:240});return}
   const p=pairs(a,b),out=[];for(let i=60;i<=p.length;i++){const w=p.slice(i-60,i);out.push([w[59][0],corr(w.map(x=>x[1]),w.map(x=>x[2]))??0])}
-  lineChart($('#rollChart'),[{pts:out.slice(-lb),c:'var(--blue)',n:`${nm(a)} vs ${nm(b)}`}],{fmt:v=>v.toFixed(1),h:240,zero:true,empty:'Not enough overlapping history'});
+  lineChart($('#rollChart'),[{pts:RVLab.since(out),c:'var(--blue)',n:`${nm(a)} vs ${nm(b)}`}],{fmt:v=>v.toFixed(1),h:240,zero:true,empty:'Not enough overlapping history'});
 }
 function ago(t){const m=(Date.now()-Date.parse(t))/6e4;return m<60?Math.round(m)+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'}
 function renderNews(){
@@ -417,7 +419,7 @@ function renderNotices(){
   if(S.NEER?.kind==='proxy')n.push('The <b>S$NEER is a proxy</b>: a basket of 12 currencies with illustrative trade weights, since MAS does not publish the basket or a daily index. Use it for direction and correlation, not for the level within the policy band.');
   $('#notices').innerHTML=n.map(x=>`<div class="notice">${x}</div>`).join('');
 }
-function renderAll(){renderNotices();renderTiles();renderSignals();renderUSD();renderCurves();renderCorr();renderNews();renderSources()}
+function renderAll(){RVLab.setData(S);renderNotices();renderTiles();renderSignals();renderUSD();renderCurves();renderCorr();renderNews();renderSources()}
 
 // ---------- data
 function parseCSV(txt){const L=txt.trim().split(/\r?\n/).map(l=>l.split(/[,\t]/).map(x=>x.trim()));const hd=L[0];const di=hd.findIndex(h=>/date/i.test(h));if(di<0)throw Error('Header needs a date column');const out={};
@@ -439,10 +441,19 @@ async function load(bust){
   const g=new Date(D.generated);$('#asof').textContent=`Data pulled ${g.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})} · end-of-day closes`;
   renderAll();
 }
+RVLab.init({ccy:'sgd',root:'#lab',windowBox:'#lbBox',refreshBtn:'#refresh',repo:'jiawenlee297-sggg/dashboard',workflow:'refresh.yml',branch:'main',
+ nm,lineChart,reload:()=>load(true),generated:()=>D?.generated,onWindow:()=>{if(D){renderSignals();renderUSD();renderCorr()}},
+ curves:[{id:'SGS',prefix:'SGS',label:'SGS',kind:'bond'},{id:'xUST',prefix:'xUST',label:'UST',kind:'bond',ideas:false},{id:'OIS',prefix:'OIS',label:'SORA OIS',kind:'swap'},{id:'USOIS',prefix:'USOIS',label:'SOFR OIS',kind:'swap',ideas:false}],
+ cross:[['SGS','xUST'],['OIS','SGS'],['OIS','USOIS']],singles:['SORA','SORA1M','SORA3M','SORA6M','SOFR','SOFR30','SOFR90','SOFR180'],
+ pairs:[['SORA3M','SOFR90'],['SGS2Y','SORA3M'],['SGS1Y','SORA3M']],level:'SGS10Y',
+ defaultWatch:['SGS5Y:1,SGS2Y:-1','SGS10Y:1,SGS5Y:-1','SGS30Y:1,SGS10Y:-1','SGS10Y:1,xUST10Y:-1'],
+ context:{curve:'The SGS curve largely imports the UST curve plus the SORA path implied by MAS steering the S$NEER, not a policy rate. Long-end moves also follow the MAS auction calendar and SGS (Infrastructure) supply, so check upcoming auctions before fading a long-end move.',
+  fly:'SGS flies are thin-market trades: benchmark changes and auction sizes move the belly more than macro does. Check the MAS auction calendar and which bond is on-the-run.',
+  xasset:'SGS vs UST and SGS vs SORA OIS spreads reflect the imported-rate channel (SGS beta to UST is below 1) and SGD liquidity. Cross-market legs carry USDSGD or forward-point risk if hedged.',
+  other:'Mixed-instrument spreads also carry fixing, FX and policy-cycle risk; size smaller than for a same-curve trade.'}});
 load().catch(e=>{$('#asof').textContent='Could not load data: '+e.message});
 
 // ---------- events
-$('#lb').addEventListener('change',e=>{lb=+e.target.value;if(D){renderSignals();renderUSD();renderCorr()}});
 $('#sigT').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=tr.dataset.id;renderSignals()}});
 $('#zsnap').addEventListener('click',e=>{const d=e.target.closest('[data-id]');if(d){sel=d.dataset.id;renderSignals();$('#spreadChart').scrollIntoView({block:'center'})}});
 $('#gchips').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){grp=b.dataset.g;renderSignals()}});
@@ -454,14 +465,6 @@ $('#newsMore').addEventListener('click',()=>{newsAll=!newsAll;renderNews()});
 $('#cA').addEventListener('change',renderRoll);$('#cB').addEventListener('change',renderRoll);
 $('#pasteGo').addEventListener('click',()=>{try{const t=$('#paste').value;const o=parseCSV(t);try{localStorage.setItem(LS,t)}catch(e){}build();renderAll();$('#pasteMsg').textContent='Loaded '+Object.keys(o).join(', ')}catch(e){$('#pasteMsg').textContent=e.message}});
 $('#pasteClr').addEventListener('click',()=>{try{localStorage.removeItem(LS)}catch(e){}$('#paste').value='';build();renderAll();$('#pasteMsg').textContent='Cleared'});
-const isGH=/github\.io$/.test(location.hostname);
-$('#refresh').addEventListener('click',async()=>{
-  const prev=D?.generated;try{await load(true)}catch(e){}
-  if(isGH&&D?.generated!==prev)return;
-  $('#dlgB').innerHTML=isGH?`<p>Start a fresh pull with <b>Run workflow</b> on the <a href="https://github.com/jiawenlee297-sggg/dashboard/actions/workflows/refresh.yml" target="_blank" rel="noopener">Refresh data action</a>. It takes about two minutes; then press Refresh here again.</p>`
-   :`<p>This page shows the data bundled at its last publish (${D?esc(new Date(D.generated).toLocaleString()):'unknown'}). Hosted pages here cannot call market data sites directly.</p><p>To pull fresh data, say <b>refresh</b> in the Claude thread for this dashboard. Claude runs the <a href="https://github.com/jiawenlee297-sggg/dashboard/actions/workflows/refresh.yml" target="_blank" rel="noopener">Refresh data action</a> and republishes, which takes about three minutes.</p>`;
-  $('#dlg').style.display='flex';$('#dlgX').focus()});
-$('#dlgX').addEventListener('click',()=>$('#dlg').style.display='none');
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#dlg').style.display='none'});
 }
 </script>
