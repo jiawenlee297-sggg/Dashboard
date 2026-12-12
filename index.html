@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KRW rates dashboard</title>
+<meta name="claude:search" content="A Korean won rates dashboard for a trader: KTB yields, IRS and CCS, KTB futures, USDKRW and KOSPI with curve and inter-asset spreads. Each spread shows its mean, one and two standard deviation bands and a z-score, with mean-reversion trade ideas, a correlation heatmap and short news headlines that link out. Looks like a steel-grey trading desk control panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2327);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#56606a,#9aa4ad);
+--line:light-dark(#c3cad1,#33393f);--red:#e8251a;--blue:light-dark(#257de0,#338ced);--orange:light-dark(#f47230,#e76624);--aqua:light-dark(#00a888,#00b894);
+--band1:light-dark(rgba(37,125,224,.13),rgba(51,140,237,.18));--band2:light-dark(rgba(37,125,224,.06),rgba(51,140,237,.08));
+--pos:light-dark(#c0392b,#ff6b5e);--neg:light-dark(#1b64be,#6aabf1);--hl:light-dark(#0b0d0f,#eef1f3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,4vw,40px)}h2{font-size:22px;margin-bottom:4px}h3{font-size:15px}
+a{color:inherit}button,select,input,textarea{font:inherit;color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px}
+header{background:#0b0d0f;color:#eef1f3;padding:18px 0 14px;border-bottom:4px solid var(--red)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header p{margin:4px 0 0;color:#aab3bb;font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:40px;padding:0 14px;border-radius:6px;border:1px solid #3a4148;background:#1f2327;color:#eef1f3;cursor:pointer;font-weight:600}
+.btn.red{background:var(--red);border-color:var(--red)}
+.btn:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+select{min-height:40px;border-radius:6px;border:1px solid var(--line);background:var(--panel);padding:0 8px;font-size:15px}
+header select{background:#1f2327;border-color:#3a4148;color:#eef1f3}
+nav.scroll{display:flex;gap:18px;padding:8px 0;font-size:14px;white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;color:var(--mute);font-weight:600}nav.scroll a:hover{color:var(--ink)}
+.scroll{overflow-x:auto}
+section{padding:18px 0 8px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.grid{display:grid;gap:12px}
+.card{background:var(--panel);border-radius:8px;padding:14px;border:1px solid var(--line)}
+.tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.tile .k{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:6px}
+.tile .v{font:700 24px/1.2 "Inter Tight",Inter,sans-serif;margin:2px 0}
+.tile .d{font-size:13px}
+.tile svg{display:block;width:100%;height:30px;margin-top:4px}
+.tag{font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.tag.proxy{border-color:var(--orange);color:var(--orange)}.tag.manual{border-color:var(--aqua);color:var(--aqua)}.tag.missing{border-color:var(--red);color:var(--red)}
+.up{color:var(--pos)}.dn{color:var(--neg)}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;z-index:2}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#eef1f4,#262b30)}
+tr.sel{background:light-dark(#e3eaf2,#2a3138)}
+.zbar{display:inline-block;width:90px;height:10px;background:light-dark(#eef1f3,#2a2f34);position:relative;border-radius:2px;vertical-align:middle}
+.zbar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.zbar b{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mute)}
+.sig{font-weight:700}.sig.s2{color:var(--red)}.sig.s1{color:var(--orange)}.sig.s0{color:var(--mute);font-weight:500}
+.idea{border-left:3px solid var(--red);padding:8px 12px;margin:8px 0;background:light-dark(#fff5f4,#2a1f1e);border-radius:0 6px 6px 0}
+.idea.watch{border-color:var(--orange);background:light-dark(#fff8f2,#2a241e)}
+.idea p{margin:2px 0;font-size:14px}
+.news{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.news a{display:block;text-decoration:none;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.news a:hover{border-color:var(--ink)}
+.news .t{font-weight:600;font-size:14px;line-height:1.35}
+.news .m{font-size:12px;color:var(--mute);margin-top:4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{min-height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.heat td{text-align:center;font-variant-numeric:tabular-nums;cursor:default}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.legend span.band::before{height:10px;background:var(--band1)}
+.notice{background:light-dark(#fff,#1f2327);border:1px dashed var(--red);border-radius:8px;padding:10px 14px;font-size:14px;margin:12px 0}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border-radius:6px;border:1px solid var(--line);background:var(--panel);padding:8px}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+#dlg .card{max-width:520px}
+@media(max-width:600px){table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>KRW rates monitor</h1><p id="asof">Loading data…</p></div>
+  <div class="ctl">
+    <label for="lb" style="font-size:13px;color:#aab3bb">Lookback</label>
+    <select id="lb"><option value="63">3M</option><option value="126">6M</option><option value="252" selected>1Y</option><option value="504">2Y</option></select>
+    <button class="btn red" id="refresh" type="button">Refresh</button>
+  </div>
+</div></header>
+<div class="wrap"><nav class="scroll"><a href="#levels">Levels</a><a href="#signals">Signals</a><a href="#curve">Curve</a><a href="#corr">Correlation</a><a href="#news">News</a><a href="#data">Data &amp; sources</a></nav></div>
+
+<main class="wrap">
+<div id="notices"></div>
+
+<section id="levels"><h2>Levels</h2><p class="sub">Last close, change on the day and on the week. Yields in %, changes in bp.</p>
+<div class="grid tiles" id="tiles"></div></section>
+
+<section id="signals">
+<h2 id="headline">Relative value signals</h2>
+<p class="sub">Every spread scored against its own mean and standard deviation over the lookback. Click a row to chart it.</p>
+<div class="hero">
+  <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 id="chT">Spread</h3><span class="sub" id="chS" style="margin:0"></span></div>
+    <div class="chart" id="spreadChart"></div>
+    <div class="legend"><span style="--c:var(--blue)">Spread (bp)</span><span style="--c:var(--mute)">Mean</span><span class="band">±1 SD</span><span style="--c:var(--red)">±2 SD</span></div>
+    <div id="ideaBox"></div>
+  </div>
+  <div class="card"><h3>Z-score snapshot</h3><p class="sub" style="margin:2px 0 8px">Right of centre: spread wide vs history. Left: tight.</p><div id="zsnap"></div></div>
+</div>
+<div class="card scroll" style="margin-top:12px"><table id="sigT"><thead><tr><th>Spread</th><th>Last bp</th><th>1D</th><th>1W</th><th>Mean</th><th>SD</th><th>Z</th><th></th><th>Pctile</th><th>Revert 20d*</th><th>Signal</th></tr></thead><tbody></tbody></table>
+<p class="sub" style="margin-top:8px">*Revert 20d: in this history, share of past ±2 SD breaches that came back inside ±1 SD within 20 trading days. A rough guide, not a backtest of P&amp;L.</p></div>
+</section>
+
+<section id="curve"><h2>Curves</h2><p class="sub">Today against one week and one month ago.</p>
+<div class="two"><div class="card"><h3>KTB curve</h3><div class="chart" id="ktbCurve"></div><div class="legend" id="ktbLeg"></div></div>
+<div class="card"><h3>IRS and CCS curves</h3><div class="chart" id="swapCurve"></div><div class="legend" id="swapLeg"></div></div></div>
+</section>
+
+<section id="corr"><h2>Correlation</h2><p class="sub">Correlation of daily changes over the lookback (price % for KOSPI, USDKRW and futures; bp for yields).</p>
+<div class="two"><div class="card scroll"><table class="heat" id="heat"></table></div>
+<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="flex:1">Rolling 60-day correlation</h3><select id="cA"></select><select id="cB"></select></div><div class="chart" id="rollChart"></div></div></div>
+</section>
+
+<section id="news"><h2>News</h2><p class="sub">Headlines from the last week. Click through for the full article.</p>
+<div class="chips" id="chips"></div><div class="news" id="newsList"></div><button class="chip" id="newsMore" type="button" style="margin-top:10px" hidden></button></section>
+
+<section id="data"><h2>Data &amp; sources</h2><p class="sub">What is live, what is a proxy, and what is missing.</p>
+<div class="card scroll"><table id="srcT"><thead><tr><th>Series</th><th>Status</th><th>Last date</th><th>Points</th><th>Source</th></tr></thead><tbody></tbody></table></div>
+<div class="card" style="margin-top:12px"><details><summary>Add your own IRS / CCS history (paste CSV)</summary>
+<p class="sub">No free source publishes KRW IRS or CCS history, so paste a Bloomberg or broker export here. It stays in this browser only. Header row: <code>date,IRS1Y,IRS2Y,IRS3Y,IRS5Y,IRS10Y,CCS1Y,CCS2Y,CCS3Y,CCS5Y,CCS10Y</code> (any subset), dates as YYYY-MM-DD, values in %.</p>
+<textarea id="paste" placeholder="date,IRS2Y,IRS10Y,CCS2Y,CCS5Y,CCS10Y&#10;2026-12-10,2.71,2.95,2.10,2.20,2.35"></textarea>
+<div class="ctl" style="margin-top:8px"><button class="btn" id="pasteGo" type="button" style="background:var(--ink);color:var(--panel)">Use this data</button><button class="btn" id="pasteClr" type="button" style="background:var(--panel);color:var(--ink);border-color:var(--line)">Clear</button><span id="pasteMsg" class="sub" style="margin:0"></span></div>
+</details></div>
+</section>
+</main>
+<footer class="wrap">Free public data, end of day. Not investment advice: signals are statistical mean-reversion flags and ignore carry, roll-down, supply and event risk.</footer>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="card"><h3 id="dlgT">Refresh market data</h3><div id="dlgB" style="font-size:14px"></div><div class="ctl" style="margin-top:10px;justify-content:flex-end"><button class="btn" id="dlgX" type="button" style="background:var(--ink);color:var(--panel)">Close</button></div></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D=null, S={}, sel=null, lb=252, newsTag='All', newsAll=false;
+const LS='krw-manual-v1';
+
+// ---------- series & spreads
+const LEVELS=[['KTB2Y','%'],['KTB3Y','%'],['KTB5Y','%'],['KTB10Y','%'],['KTB30Y','%'],['CD91','%'],['IRS2Y','%'],['IRS5Y','%'],['IRS10Y','%'],['CCS2Y','%'],['CCS5Y','%'],['CCS10Y','%'],['KTBF3Y','px'],['KTBF10Y','px'],['USDKRW','fx'],['KOSPI','ix'],['UST10','%']];
+const NAMES={KTB1Y:'KTB 1Y',KTB2Y:'KTB 2Y',KTB3Y:'KTB 3Y',KTB5Y:'KTB 5Y',KTB10Y:'KTB 10Y',KTB20Y:'KTB 20Y',KTB30Y:'KTB 30Y',CD91:'CD 91D',KTBF3Y:'KTB 3Y fut',KTBF10Y:'KTB 10Y fut',USDKRW:'USDKRW',KOSPI:'KOSPI',UST10:'UST 10Y'};
+const nm=k=>NAMES[k]||k.replace(/^(IRS|CCS)/,'$1 ');
+// type: curve (b - a, long minus short), bs (swap minus bond), asw (bond minus CCS), basis, xmkt
+const SPREADS=[
+ {id:'ktb2s10s',g:'Curve',n:'KTB 2s10s',f:['KTB10Y','KTB2Y'],t:'curve',lo:'2Y',hi:'10Y',ins:'KTB'},
+ {id:'ktb3s10s',g:'Curve',n:'KTB 3s10s',f:['KTB10Y','KTB3Y'],t:'curve',lo:'3Y',hi:'10Y',ins:'KTB'},
+ {id:'ktb10s30s',g:'Curve',n:'KTB 10s30s',f:['KTB30Y','KTB10Y'],t:'curve',lo:'10Y',hi:'30Y',ins:'KTB'},
+ {id:'ktbfly',g:'Curve',n:'KTB 2s5s10s fly',fly:['KTB2Y','KTB5Y','KTB10Y'],t:'fly'},
+ {id:'irs2s10s',g:'Curve',n:'IRS 2s10s',f:['IRS10Y','IRS2Y'],t:'curve',lo:'2Y',hi:'10Y',ins:'IRS'},
+ {id:'ccs2s10s',g:'Curve',n:'CCS 2s10s',f:['CCS10Y','CCS2Y'],t:'curve',lo:'2Y',hi:'10Y',ins:'CCS'},
+ {id:'bs2',g:'Inter-asset',n:'Bond-swap 2Y (IRS−KTB)',f:['IRS2Y','KTB2Y'],t:'bs',ten:'2Y'},
+ {id:'bs5',g:'Inter-asset',n:'Bond-swap 5Y (IRS−KTB)',f:['IRS5Y','KTB5Y'],t:'bs',ten:'5Y'},
+ {id:'bs10',g:'Inter-asset',n:'Bond-swap 10Y (IRS−KTB)',f:['IRS10Y','KTB10Y'],t:'bs',ten:'10Y'},
+ {id:'asw5',g:'Inter-asset',n:'Asset swap 5Y (KTB−CCS)',f:['KTB5Y','CCS5Y'],t:'asw',ten:'5Y'},
+ {id:'asw10',g:'Inter-asset',n:'Asset swap 10Y (KTB−CCS)',f:['KTB10Y','CCS10Y'],t:'asw',ten:'10Y'},
+ {id:'basis5',g:'Inter-asset',n:'Swap basis 5Y (IRS−CCS)',f:['IRS5Y','CCS5Y'],t:'basis',ten:'5Y'},
+ {id:'krus10',g:'Inter-asset',n:'KTB 10Y − UST 10Y',f:['KTB10Y','UST10'],t:'xmkt'},
+ {id:'carry3',g:'Inter-asset',n:'KTB 3Y − CD 91D',f:['KTB3Y','CD91'],t:'carry'},
+];
+
+const toMap=pts=>new Map(pts);
+function seriesPts(k){return S[k]?.data||null}
+function spreadPts(sp){
+  if(sp.fly){const [a,b,c]=sp.fly.map(k=>seriesPts(k));if(!a||!b||!c)return null;const mb=toMap(b),mc=toMap(c);return a.filter(([d])=>mb.has(d)&&mc.has(d)).map(([d,v])=>[d,+((2*mb.get(d)-v-mc.get(d))*100).toFixed(2)])}
+  const [x,y]=sp.f.map(k=>seriesPts(k));if(!x||!y)return null;const my=toMap(y);
+  return x.filter(([d])=>my.has(d)).map(([d,v])=>[d,+((v-my.get(d))*100).toFixed(2)]);
+}
+function stats(pts,n){
+  const w=pts.slice(-n),v=w.map(p=>p[1]),m=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,v.length-1));
+  const last=v[v.length-1],z=sd?(last-m)/sd:0,pct=v.filter(x=>x<=last).length/v.length*100;
+  const back=(k)=>pts.length>k?last-pts[pts.length-1-k][1]:null;
+  // reversion: past 2SD breaches (using same window stats) returning inside 1SD within 20d
+  let hits=0,tot=0;for(let i=0;i<v.length-20;i++){const zi=(v[i]-m)/sd;if(Math.abs(zi)>=2&&(i===0||Math.abs((v[i-1]-m)/sd)<2)){tot++;for(let j=i+1;j<=i+20;j++){if(Math.abs((v[j]-m)/sd)<=1){hits++;break}}}}
+  const z5=pts.length>5&&sd?(pts[pts.length-6][1]-m)/sd:z;
+  return {w,m,sd,last,z,pct,d1:back(1),d5:back(5),rev:tot?hits/tot:null,tot,z5};
+}
+function sigLevel(z){const a=Math.abs(z);return a>=2?2:a>=1?1:0}
+function idea(sp,st){
+  const wide=st.z>0,lvl=sigLevel(st.z);if(!lvl)return null;
+  const mom=Math.abs(st.z)>Math.abs(st.z5)?'still extending over the past week, so consider waiting for a turn or scaling in':'already turning back from the extreme over the past week';
+  let trade;
+  switch(sp.t){
+    case 'curve':trade=wide?`Flattener: receive/buy ${sp.ins} ${sp.hi}, pay/sell ${sp.lo}, DV01-neutral.`:`Steepener: pay/sell ${sp.ins} ${sp.hi}, receive/buy ${sp.lo}, DV01-neutral.`;break;
+    case 'fly':trade=wide?'Belly cheap vs wings: buy 5Y KTB vs sell 2Y and 10Y (50/50 DV01 wings).':'Belly rich vs wings: sell 5Y KTB vs buy 2Y and 10Y.';break;
+    case 'bs':trade=wide?`Swap spread wide (KTB rich vs IRS): receive ${sp.ten} IRS, sell ${sp.ten} KTB.`:`Swap spread tight (KTB cheap vs IRS): buy ${sp.ten} KTB, pay ${sp.ten} IRS.`;break;
+    case 'asw':trade=wide?`KTB cheap vs CCS: buy ${sp.ten} KTB, pay ${sp.ten} CCS (asset-swap pickup is rich).`:`KTB rich vs CCS: asset-swap pickup is thin; sell ${sp.ten} KTB, receive ${sp.ten} CCS, or stay out.`;break;
+    case 'basis':trade=wide?`IRS high vs CCS: receive ${sp.ten} IRS, pay ${sp.ten} CCS (bet on basis narrowing).`:`IRS low vs CCS: pay ${sp.ten} IRS, receive ${sp.ten} CCS.`;break;
+    case 'xmkt':trade=wide?'KTB cheap vs UST: receive KTB 10Y vs pay UST 10Y (watch FX hedge cost).':'KTB rich vs UST: pay KTB 10Y vs receive UST 10Y.';break;
+    case 'carry':trade=wide?'3Y carry over CD is unusually high: favours receiving 3Y / long 3Y futures.':'3Y carry over CD is thin or negative: long-duration carry trades are less attractive.';break;
+  }
+  const tgt=st.m,stop=st.m+Math.sign(st.z)*3*st.sd;
+  return {lvl,wide,trade,text:`${sp.n} is ${Math.abs(st.z).toFixed(1)} SD ${wide?'wide':'tight'} of its ${lbl()} mean (${st.last.toFixed(1)} vs ${st.m.toFixed(1)} bp), ${mom}.`,tgt,stop};
+}
+const lbl=()=>({63:'3M',126:'6M',252:'1Y',504:'2Y'})[lb];
+
+// ---------- chart
+function lineChart(el,lines,opt={}){
+  el.innerHTML='';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');el.appendChild(svg);
+  const tip=document.createElement('div');tip.className='tip';el.appendChild(tip);
+  const draw=()=>{
+    const W=el.clientWidth||600,H=opt.h||260,L=46,R=10,T=10,B=24;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
+    const all=lines.flatMap(l=>l.pts);if(!all.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">${esc(opt.empty||'No data')}</text>`;return}
+    const xs=opt.cat?lines[0].pts.map((_,i)=>i):all.map(p=>Date.parse(p[0]));
+    let vals=all.map(p=>p[1]);if(opt.bands){const {m,sd}=opt.bands;vals.push(m+2.2*sd,m-2.2*sd)}
+    let y0=Math.min(...vals),y1=Math.max(...vals);const pad=(y1-y0)*.06||1;y0-=pad;y1+=pad;
+    const x0=Math.min(...xs),x1=Math.max(...xs);
+    const X=t=>L+(W-L-R)*((t-x0)/((x1-x0)||1)),Y=v=>T+(H-T-B)*(1-(v-y0)/(y1-y0));
+    const xv=(p,i)=>opt.cat?i:Date.parse(p[0]);
+    let h='';
+    const tick=n=>{const s=(y1-y0)/n,mag=10**Math.floor(Math.log10(s)),st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=s);const out=[];for(let v=Math.ceil(y0/st)*st;v<=y1;v+=st)out.push(+v.toFixed(6));return out};
+    for(const v of tick(5))h+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${opt.fmt?opt.fmt(v):v}</text>`;
+    if(opt.cat){lines[0].pts.forEach((p,i)=>h+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(p[0])}</text>`)}
+    else{const n=Math.max(2,Math.floor((W-L-R)/90));for(let i=0;i<=n;i++){const t=x0+(x1-x0)*i/n,d=new Date(t);h+=`<text x="${X(t)}" y="${H-6}" text-anchor="${i==0?'start':i==n?'end':'middle'}" font-size="11" fill="var(--mute)">${d.toLocaleDateString(undefined,{month:'short',year:'2-digit',...(x1-x0<1.2e10?{day:'numeric'}:{})})}</text>`}}
+    if(opt.bands){const {m,sd}=opt.bands;
+      h+=`<rect x="${L}" width="${W-L-R}" y="${Y(m+2*sd)}" height="${Y(m-2*sd)-Y(m+2*sd)}" fill="var(--band2)"/><rect x="${L}" width="${W-L-R}" y="${Y(m+sd)}" height="${Y(m-sd)-Y(m+sd)}" fill="var(--band1)"/>`;
+      for(const k of [2,-2])h+=`<line x1="${L}" x2="${W-R}" y1="${Y(m+k*sd)}" y2="${Y(m+k*sd)}" stroke="var(--red)" stroke-dasharray="4 3" stroke-width="1.2"/>`;
+      h+=`<line x1="${L}" x2="${W-R}" y1="${Y(m)}" y2="${Y(m)}" stroke="var(--mute)" stroke-width="1.2"/>`}
+    if(opt.zero&&y0<0&&y1>0)h+=`<line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)"/>`;
+    for(const l of lines){if(!l.pts.length)continue;h+=`<path d="${l.pts.map((p,i)=>(i?'L':'M')+X(xv(p,i)).toFixed(1)+','+Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${l.c}" stroke-width="2" ${l.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`;
+      if(opt.cat)l.pts.forEach((p,i)=>h+=`<circle cx="${X(i)}" cy="${Y(p[1])}" r="4" fill="${l.c}" stroke="var(--panel)" stroke-width="2"/>`);
+      const lp=l.pts[l.pts.length-1];if(!opt.cat)h+=`<circle cx="${X(xv(lp))}" cy="${Y(lp[1])}" r="4" fill="${l.c}" stroke="var(--panel)" stroke-width="2"/>`}
+    h+=`<line id="xh" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-width="1" visibility="hidden"/><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" id="hit"/>`;
+    svg.innerHTML=h;
+    const hit=svg.querySelector('#hit'),xh=svg.querySelector('#xh');
+    const base=lines[0].pts;
+    const mv=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)*(W/r.width);let bi=0,bd=1e18;base.forEach((p,i)=>{const d=Math.abs(X(xv(p,i))-px);if(d<bd){bd=d;bi=i}});
+      const p=base[bi],xx=X(xv(p,bi));xh.setAttribute('x1',xx);xh.setAttribute('x2',xx);xh.setAttribute('visibility','visible');
+      const rows=lines.map(l=>{const q=opt.cat?l.pts[bi]:l.pts.find(z=>z[0]===p[0]);return q?`<div><span style="color:${l.c}">■</span> ${esc(l.n)}: <b>${(opt.fmt||(v=>v.toFixed(2)))(q[1])}</b></div>`:''}).join('');
+      tip.innerHTML=`<div style="color:var(--mute)">${esc(p[0])}</div>${rows}${opt.bands?`<div style="color:var(--mute)">z ${((p[1]-opt.bands.m)/opt.bands.sd).toFixed(2)}</div>`:''}`;
+      tip.style.display='block';const tx=xx*(r.width/W);tip.style.left=Math.min(Math.max(0,tx+12),r.width-tip.offsetWidth)+'px';tip.style.top='8px'};
+    hit.addEventListener('pointermove',mv);hit.addEventListener('pointerleave',()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')});
+  };
+  if(el._ro)el._ro.disconnect();const ro=new ResizeObserver(draw);ro.observe(el);el._ro=ro;
+}
+function spark(pts){if(!pts||pts.length<2)return'';const v=pts.map(p=>p[1]),a=Math.min(...v),b=Math.max(...v);return `<svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${v.map((y,i)=>(i?'L':'M')+(i/(v.length-1)*100).toFixed(2)+','+(28-(y-a)/((b-a)||1)*26).toFixed(2)).join('')}" fill="none" stroke="var(--blue)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`}
+
+// ---------- render
+function fmtLvl(k,v){const u=(LEVELS.find(l=>l[0]===k)||[])[1];return u==='%'?v.toFixed(3):u==='ix'?v.toLocaleString(undefined,{maximumFractionDigits:0}):v.toFixed(2)}
+function renderTiles(){
+  $('#tiles').innerHTML=LEVELS.map(([k,u])=>{const s=S[k];
+    if(!s)return`<div class="card tile"><div class="k">${esc(nm(k))}<span class="tag missing">missing</span></div><div class="v" style="color:var(--mute)">–</div><div class="d sub" style="margin:0">${/^(IRS|CCS)/.test(k)?'Paste history below':'Needs ECOS key'}</div></div>`;
+    const p=s.data,last=p[p.length-1][1],ch=(n)=>p.length>n?last-p[p.length-1-n][1]:0;
+    const f=v=>u==='%'?(v*100).toFixed(1)+'bp':u==='fx'||u==='px'?v.toFixed(2):(v/(last-v)*100).toFixed(2)+'%';
+    const c1=ch(1),c5=ch(5);
+    return`<div class="card tile"><div class="k">${esc(nm(k))}${s.kind!=='live'?`<span class="tag ${esc(s.kind)}">${esc(s.kind)}</span>`:''}</div><div class="v">${fmtLvl(k,last)}</div><div class="d"><span class="${c1>0?'up':c1<0?'dn':''}">${c1>0?'+':''}${f(c1)}</span> 1D · <span class="${c5>0?'up':c5<0?'dn':''}">${c5>0?'+':''}${f(c5)}</span> 1W</div>${spark(p.slice(-63))}</div>`}).join('');
+}
+let rows=[];
+function renderSignals(){
+  rows=SPREADS.map(sp=>{const pts=spreadPts(sp);if(!pts||pts.length<30)return{sp,pts:null};return{sp,pts,st:stats(pts,lb)}});
+  const ok=rows.filter(r=>r.st).sort((a,b)=>Math.abs(b.st.z)-Math.abs(a.st.z));
+  const miss=rows.filter(r=>!r.st);
+  if(!sel||!ok.find(r=>r.sp.id===sel))sel=ok[0]?.sp.id;
+  const zb=z=>{const c=Math.max(-3,Math.min(3,z)),w=Math.abs(c)/3*50;return`<span class="zbar"><b></b><i style="${c>=0?'left:50%':'right:50%'};width:${w}%;background:${Math.abs(z)>=2?'var(--red)':Math.abs(z)>=1?'var(--orange)':'var(--mute)'}"></i></span>`};
+  const sg=st=>{const l=sigLevel(st.z);return`<span class="sig s${l}">${l==2?'▲ Strong':l==1?'● Watch':'Neutral'}${l?(st.z>0?' · wide':' · tight'):''}</span>`};
+  const n=(v,d=1)=>v==null?'–':(v>0?'+':'')+v.toFixed(d);
+  $('#sigT tbody').innerHTML=ok.map(({sp,st})=>`<tr data-id="${sp.id}" class="${sp.id===sel?'sel':''}"><td>${esc(sp.n)}${spreadKind(sp)}</td><td>${st.last.toFixed(1)}</td><td>${n(st.d1)}</td><td>${n(st.d5)}</td><td>${st.m.toFixed(1)}</td><td>${st.sd.toFixed(1)}</td><td><b>${n(st.z,2)}</b></td><td>${zb(st.z)}</td><td>${st.pct.toFixed(0)}%</td><td>${st.rev==null?'–':Math.round(st.rev*100)+'% ('+st.tot+')'}</td><td>${sg(st)}</td></tr>`).join('')
+   +miss.map(({sp})=>`<tr style="cursor:default;opacity:.55"><td>${esc(sp.n)}</td><td colspan="10" style="text-align:left">Needs ${esc((sp.f||sp.fly).filter(k=>!S[k]).map(nm).join(', '))}</td></tr>`).join('');
+  $('#zsnap').innerHTML=ok.length?ok.map(({sp,st})=>{const c=Math.max(-3,Math.min(3,st.z)),w=Math.abs(c)/3*50;return`<div style="display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:13px;margin:5px 0;cursor:pointer" data-id="${sp.id}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sp.n)}</span><span style="position:relative;height:14px;background:light-dark(#eef1f3,#2a2f34);border-radius:3px"><span style="position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)"></span><span style="position:absolute;left:${100/6}%;top:0;bottom:0;width:1px;background:var(--red);opacity:.5"></span><span style="position:absolute;left:${500/6}%;top:0;bottom:0;width:1px;background:var(--red);opacity:.5"></span><span style="position:absolute;top:2px;bottom:2px;${c>=0?'left:50%':'right:50%'};width:${w}%;border-radius:2px;background:${Math.abs(st.z)>=2?'var(--red)':Math.abs(st.z)>=1?'var(--orange)':'var(--mute)'}"></span></span><b style="text-align:right">${n(st.z,1)}</b></div>`}).join('')+'<p class="sub" style="margin:8px 0 0">Red ticks mark ±2 SD; bars clipped at ±3.</p>':'<p class="sub">No spreads can be computed yet. See the notices above.</p>';
+  const strong=ok.filter(r=>sigLevel(r.st.z)===2);
+  $('#headline').textContent=!ok.length?'Relative value signals':strong.length?`${strong.length} spread${strong.length>1?'s':''} beyond 2 SD: ${strong.slice(0,2).map(r=>r.sp.n.split(' (')[0]).join(', ')}`:`No spread beyond 2 SD; most stretched is ${ok[0].sp.n.split(' (')[0]} at ${ok[0].st.z.toFixed(1)} SD`;
+  renderSpread();
+}
+function spreadKind(sp){const ks=sp.f||sp.fly,kinds=ks.map(k=>S[k]?.kind);return kinds.includes('proxy')?' <span class="tag proxy">proxy</span>':kinds.includes('manual')?' <span class="tag manual">your data</span>':''}
+function renderSpread(){
+  const r=rows.find(r=>r.sp.id===sel);if(!r){lineChart($('#spreadChart'),[{pts:[],c:'',n:''}],{empty:'No spread data yet'});$('#ideaBox').innerHTML='';return}
+  const {sp,st}=r;$('#chT').textContent=sp.n;$('#chS').textContent=`${lbl()} window · mean ${st.m.toFixed(1)} · SD ${st.sd.toFixed(1)} · z ${st.z.toFixed(2)}`;
+  lineChart($('#spreadChart'),[{pts:st.w,c:'var(--blue)',n:sp.n}],{bands:{m:st.m,sd:st.sd},fmt:v=>v.toFixed(0),h:280,zero:true});
+  const i=idea(sp,st);
+  $('#ideaBox').innerHTML=i?`<div class="idea ${i.lvl==1?'watch':''}"><p><b>${i.lvl==2?'Strong':'Watch'}:</b> ${esc(i.text)}</p><p><b>Idea:</b> ${esc(i.trade)}</p><p style="color:var(--mute)">Target the mean (${i.tgt.toFixed(1)} bp); stop at 3 SD (${i.stop.toFixed(1)} bp). Size so the stop is a loss you accept.</p></div>`:`<p class="sub" style="margin-top:8px">Within 1 SD of its mean: no mean-reversion signal.</p>`;
+}
+function nearest(pts,days){const t=Date.parse(pts[pts.length-1][0])-days*864e5;for(let i=pts.length-1;i>=0;i--)if(Date.parse(pts[i][0])<=t)return pts[i][1];return null}
+function renderCurves(){
+  const mk=(pref,tens)=>{const ks=tens.map(t=>pref+t).filter(k=>S[k]);if(ks.length<2)return null;return[0,7,30].map(d=>ks.map(k=>[k.replace(pref,''),d?nearest(S[k].data,d):S[k].data.at(-1)[1]]).filter(p=>p[1]!=null))};
+  const kt=mk('KTB',['1Y','2Y','3Y','5Y','10Y','20Y','30Y']),cols=['var(--blue)','var(--orange)','var(--aqua)'],labs=['Today','1W ago','1M ago'];
+  if(kt){lineChart($('#ktbCurve'),kt.map((p,i)=>({pts:p,c:cols[i],n:labs[i],dash:i>0})),{cat:true,fmt:v=>v.toFixed(2),h:240});$('#ktbLeg').innerHTML=labs.map((l,i)=>`<span style="--c:${cols[i]}">${l}</span>`).join('')}
+  else lineChart($('#ktbCurve'),[{pts:[],c:'',n:''}],{empty:'KTB yields need the ECOS key',h:240});
+  const ir=mk('IRS',['1Y','2Y','3Y','5Y','10Y']),cc=mk('CCS',['1Y','2Y','3Y','5Y','10Y']);
+  const ls=[];if(ir)ls.push({pts:ir[0],c:'var(--blue)',n:'IRS today'},{pts:ir[2],c:'var(--blue)',n:'IRS 1M ago',dash:true});if(cc)ls.push({pts:cc[0],c:'var(--orange)',n:'CCS today'},{pts:cc[2],c:'var(--orange)',n:'CCS 1M ago',dash:true});
+  if(ls.length){const ten=[...new Set(ls.flatMap(l=>l.pts.map(p=>p[0])))];const fix=ls.map(l=>({...l,pts:ten.map(t=>l.pts.find(p=>p[0]===t)).filter(Boolean)}));lineChart($('#swapCurve'),fix,{cat:true,fmt:v=>v.toFixed(2),h:240});$('#swapLeg').innerHTML=ls.map(l=>`<span style="--c:${l.c}">${esc(l.n)}</span>`).join('')}
+  else{lineChart($('#swapCurve'),[{pts:[],c:'',n:''}],{empty:'No free IRS/CCS source: paste yours under Data & sources',h:240});$('#swapLeg').innerHTML=''}
+}
+const CORR=[['KOSPI','pct'],['USDKRW','pct'],['KTBF3Y','pct'],['KTBF10Y','pct'],['KTB3Y','bp'],['KTB10Y','bp'],['UST10','bp'],['IRS5Y','bp'],['CCS5Y','bp']];
+function chg(k,kind){const p=S[k].data;const out=new Map();for(let i=1;i<p.length;i++)out.set(p[i][0],kind==='pct'?(p[i][1]/p[i-1][1]-1)*100:(p[i][1]-p[i-1][1])*100);return out}
+function corr(a,b){const n=a.length;if(n<10)return null;const ma=a.reduce((x,y)=>x+y)/n,mb=b.reduce((x,y)=>x+y)/n;let s=0,sa=0,sb=0;for(let i=0;i<n;i++){s+=(a[i]-ma)*(b[i]-mb);sa+=(a[i]-ma)**2;sb+=(b[i]-mb)**2}return s/Math.sqrt(sa*sb)}
+function pairs(ka,kb){const A=chg(...CORR.find(c=>c[0]===ka)),B=chg(...CORR.find(c=>c[0]===kb));const d=[...A.keys()].filter(x=>B.has(x)).sort();return d.map(x=>[x,A.get(x),B.get(x)])}
+function renderCorr(){
+  const ks=CORR.map(c=>c[0]).filter(k=>S[k]);
+  const col=r=>{if(r==null)return'transparent';const a=Math.min(1,Math.abs(r));return r>0?`rgba(232,37,26,${a*.75})`:`rgba(37,125,224,${a*.75})`};
+  let h=`<thead><tr><th></th>${ks.map(k=>`<th style="text-align:center">${esc(nm(k))}</th>`).join('')}</tr></thead><tbody>`;
+  for(const a of ks){h+=`<tr><td><b>${esc(nm(a))}</b></td>`;for(const b of ks){const p=pairs(a,b).slice(-lb),r=a===b?1:corr(p.map(x=>x[1]),p.map(x=>x[2]));h+=`<td style="background:${col(r)};${r!=null&&Math.abs(r)>.55?'color:#fff;font-weight:600':''}" title="${esc(nm(a))} vs ${esc(nm(b))}: n=${p.length}">${r==null?'–':r.toFixed(2)}</td>`}h+='</tr>'}
+  $('#heat').innerHTML=ks.length>1?h+'</tbody>':'<tr><td>Not enough series yet.</td></tr>';
+  const opts=ks.map(k=>`<option value="${k}">${esc(nm(k))}</option>`).join('');
+  for(const [id,def] of [['#cA',ks.includes('KTBF10Y')?'KTBF10Y':ks[0]],['#cB','KOSPI']]){const el=$(id),v=el.value;el.innerHTML=opts;el.value=ks.includes(v)?v:def}
+  renderRoll();
+}
+function renderRoll(){
+  const a=$('#cA').value,b=$('#cB').value;if(!a||!b||a===b){lineChart($('#rollChart'),[{pts:[],c:'',n:''}],{empty:'Pick two different series',h:240});return}
+  const p=pairs(a,b),out=[];for(let i=60;i<=p.length;i++){const w=p.slice(i-60,i);out.push([w[59][0],corr(w.map(x=>x[1]),w.map(x=>x[2]))])}
+  lineChart($('#rollChart'),[{pts:out.slice(-lb),c:'var(--blue)',n:`${nm(a)} vs ${nm(b)}`}],{fmt:v=>v.toFixed(1),h:240,zero:true,empty:'Not enough overlapping history'});
+}
+function ago(t){const m=(Date.now()-Date.parse(t))/6e4;return m<60?Math.round(m)+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'}
+function renderNews(){
+  const N=D.news||[],tags=['All',...new Set(N.map(n=>n.tag))];
+  $('#chips').innerHTML=tags.map(t=>`<button class="chip" type="button" aria-pressed="${t===newsTag}" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+  const F=N.filter(n=>newsTag==='All'||n.tag===newsTag),L=newsAll?F:F.slice(0,12);
+  $('#newsMore').hidden=F.length<=12;$('#newsMore').textContent=newsAll?'Show fewer':`Show all ${F.length}`;
+  $('#newsList').innerHTML=L.length?L.map(n=>`<a href="${esc(n.url)}" target="_blank" rel="noopener"><div class="t">${esc(n.title)}</div><div class="m"><span class="tag">${esc(n.tag)}</span> ${esc(n.source)} · ${n.time?esc(ago(n.time)):''}</div></a>`).join(''):'<p class="sub">No headlines in this pull.</p>';
+}
+function renderSources(){
+  const keys=['KTB1Y','KTB2Y','KTB3Y','KTB5Y','KTB10Y','KTB20Y','KTB30Y','CD91','IRS2Y','IRS5Y','IRS10Y','CCS2Y','CCS5Y','CCS10Y','KTBF3Y','KTBF10Y','USDKRW','KOSPI','UST10'];
+  const extra=Object.keys(S).filter(k=>!keys.includes(k));
+  $('#srcT tbody').innerHTML=[...keys,...extra].map(k=>{const s=S[k];return`<tr style="cursor:default"><td>${esc(nm(k))}</td><td><span class="tag ${s?esc(s.kind):'missing'}">${s?esc(s.kind):'missing'}</span></td><td>${s?esc(s.data.at(-1)[0]):'–'}</td><td>${s?s.data.length:'–'}</td><td style="text-align:left;white-space:normal">${s?esc(s.source):/^(IRS|CCS)/.test(k)?'No free source. Paste your own below.':/^KTBF/.test(k)?'Derived from cash KTB yields once they load.':'Bank of Korea ECOS: add the ECOS_API_KEY secret.'}</td></tr>`}).join('');
+}
+function renderNotices(){
+  const n=[];if(!S.KTB3Y)n.push('<b>KTB yields are not loaded yet.</b> They come from the Bank of Korea ECOS API, which needs a free key saved as the <code>ECOS_API_KEY</code> secret in the Dashboard repo. Curve, bond-swap and futures views fill in once it is set.');
+  if(!S.IRS5Y&&!S.CCS5Y)n.push('<b>IRS and CCS have no free public source.</b> Paste your own history under Data &amp; sources to switch on IRS/CCS curve, bond-swap and asset-swap spreads.');
+  if(S.KTBF3Y?.kind==='proxy')n.push('KTB 3Y and 10Y futures are <b>yield-implied proxies</b> (5% coupon notional bond priced off the cash yield), not exchange prices. Fine for correlations, not for basis trades.');
+  $('#notices').innerHTML=n.map(x=>`<div class="notice">${x}</div>`).join('');
+}
+function renderAll(){renderNotices();renderTiles();renderSignals();renderCurves();renderCorr();renderNews();renderSources()}
+
+// ---------- data
+function parseCSV(txt){const L=txt.trim().split(/\r?\n/).map(l=>l.split(/[,\t]/).map(x=>x.trim()));const hd=L[0];const di=hd.findIndex(h=>/date/i.test(h));if(di<0)throw Error('Header needs a date column');const out={};
+  hd.forEach((h,i)=>{if(i===di)return;const k=h.toUpperCase().replace(/\s/g,'');if(!/^(IRS|CCS)\d+Y$/.test(k))return;const pts=L.slice(1).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[di])&&r[i]!==''&&!isNaN(+r[i])).map(r=>[r[di],+r[i]]).sort((a,b)=>a[0]<b[0]?-1:1);if(pts.length)out[k]={label:k,unit:'%',source:'Your pasted data (this browser only)',kind:'manual',data:pts}});
+  if(!Object.keys(out).length)throw Error('No IRS…/CCS… columns with values found');return out}
+function build(){S={...D.series};try{const t=localStorage.getItem(LS);if(t){Object.assign(S,parseCSV(t));$('#paste').value=t}}catch(e){}
+  // derive futures proxy client-side too, if the fetcher did not
+  const px=(y,n)=>{const r=y/200;let s=0;for(let i=1;i<=2*n;i++)s+=2.5/(1+r)**i;return s+100/(1+r)**(2*n)};
+  for(const [k,src,n] of [['KTBF3Y','KTB3Y',3],['KTBF10Y','KTB10Y',10]])if(!S[k]&&S[src])S[k]={label:k,unit:'price',kind:'proxy',source:`Proxy: 5% coupon ${n}Y notional priced off cash ${src}`,data:S[src].data.map(([d,v])=>[d,+px(v,n).toFixed(3)])};
+}
+async function load(bust){
+  $('#asof').textContent='Loading data…';
+  const r=await fetch('data/krw.json'+(bust?'?t='+Date.now():''));if(!r.ok)throw Error('HTTP '+r.status);D=await r.json();build();
+  const g=new Date(D.generated);$('#asof').textContent=`Data pulled ${g.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})} · end-of-day closes`;
+  renderAll();
+}
+load().catch(e=>{$('#asof').textContent='Could not load data: '+e.message});
+
+// ---------- events
+$('#lb').addEventListener('change',e=>{lb=+e.target.value;if(D){renderSignals();renderCorr()}});
+$('#sigT').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=tr.dataset.id;renderSignals()}});
+$('#zsnap').addEventListener('click',e=>{const d=e.target.closest('[data-id]');if(d){sel=d.dataset.id;renderSignals();$('#spreadChart').scrollIntoView({block:'center'})}});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){newsTag=b.dataset.t;renderNews()}});
+$('#newsMore').addEventListener('click',()=>{newsAll=!newsAll;renderNews()});
+$('#cA').addEventListener('change',renderRoll);$('#cB').addEventListener('change',renderRoll);
+$('#pasteGo').addEventListener('click',()=>{try{const t=$('#paste').value;const o=parseCSV(t);try{localStorage.setItem(LS,t)}catch(e){}build();renderAll();$('#pasteMsg').textContent='Loaded '+Object.keys(o).join(', ')}catch(e){$('#pasteMsg').textContent=e.message}});
+$('#pasteClr').addEventListener('click',()=>{try{localStorage.removeItem(LS)}catch(e){}$('#paste').value='';build();renderAll();$('#pasteMsg').textContent='Cleared'});
+const isGH=/github\.io$/.test(location.hostname);
+$('#refresh').addEventListener('click',async()=>{
+  const prev=D?.generated;try{await load(true)}catch(e){}
+  if(isGH&&D?.generated!==prev)return;
+  $('#dlgB').innerHTML=isGH?`<p>Start a fresh pull with <b>Run workflow</b> on the <a href="https://github.com/jiawenlee297-sggg/dashboard/actions/workflows/refresh.yml" target="_blank" rel="noopener">Refresh data action</a>. It takes about a minute; then press Refresh here again.</p>`
+   :`<p>This page shows the data bundled at its last publish (${D?esc(new Date(D.generated).toLocaleString()):'unknown'}). Hosted pages here cannot call market data sites directly.</p><p>To pull fresh data, say <b>refresh</b> in the Claude thread for this dashboard. Claude runs the <a href="https://github.com/jiawenlee297-sggg/dashboard/actions/workflows/refresh.yml" target="_blank" rel="noopener">Refresh data action</a> and republishes, which takes about two minutes.</p>`;
+  $('#dlg').style.display='flex';$('#dlgX').focus()});
+$('#dlgX').addEventListener('click',()=>$('#dlg').style.display='none');
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#dlg').style.display='none'});
+}
+</script>
+</body>
+</html>
