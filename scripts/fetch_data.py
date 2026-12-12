@@ -83,6 +83,37 @@ def ecos():
                 "Bank of Korea ECOS (KOFIA closing yields)", "live", pts)
         attempt(f"ecos {k}", one)
 
+# ---------------------------------------------------------------- Naver Finance (no key)
+NAVER_BONDS = {"KTB1Y": "KR1YT=RR", "KTB2Y": "KR2YT=RR", "KTB3Y": "KR3YT=RR", "KTB5Y": "KR5YT=RR",
+               "KTB10Y": "KR10YT=RR", "KTB20Y": "KR20YT=RR", "KTB30Y": "KR30YT=RR"}
+
+def naver_bond(code, pages=40):
+    pts = []
+    for p in range(1, pages + 1):
+        r = requests.get("https://m.stock.naver.com/front-api/marketIndex/prices",
+                         params={"category": "bond", "reutersCode": code, "page": p, "pageSize": 60},
+                         headers=UA, timeout=20)
+        if p == 1:
+            print("naver", code, r.status_code, r.text[:300], flush=True)
+        rows = r.json().get("result") or []
+        if not rows:
+            break
+        for row in rows:
+            d = str(row.get("localTradedAt", ""))[:10]
+            v = str(row.get("closePrice", "")).replace(",", "")
+            if d and v:
+                pts.append((d, float(v)))
+        if pts and pts[-1][0] < START.isoformat():
+            break
+    return pts
+
+def naver_all():
+    for k, code in NAVER_BONDS.items():
+        if k in series:
+            continue
+        attempt(f"naver {code}", lambda k=k, code=code: put(k, k.replace("KTB", "KTB "), "%",
+                f"Naver Finance ({code}, Refinitiv)", "live", naver_bond(code)))
+
 def futures_proxy():
     """Yield-implied KTB futures price: 5% coupon, semi-annual, 3Y / 10Y notional bond priced off cash KTB yield."""
     def px(y, n):
@@ -154,6 +185,7 @@ def news():
 if __name__ == "__main__":
     yahoo_all()
     attempt("ecos", ecos)
+    naver_all()
     futures_proxy()
     attempt("manual", manual)
     out = {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
