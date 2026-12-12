@@ -252,7 +252,7 @@ function spark(pts){if(!pts||pts.length<2)return'';const v=pts.map(p=>p[1]),a=Ma
 function fmtLvl(k,v){const u=(LEVELS.find(l=>l[0]===k)||[])[1];return u==='%'?v.toFixed(3):u==='ix'?v.toLocaleString(undefined,{maximumFractionDigits:0}):v.toFixed(2)}
 function renderTiles(){
   $('#tiles').innerHTML=LEVELS.map(([k,u])=>{const s=S[k];
-    if(!s)return`<div class="card tile"><div class="k">${esc(nm(k))}<span class="tag missing">missing</span></div><div class="v" style="color:var(--mute)">–</div><div class="d sub" style="margin:0">${/^(IRS|CCS)/.test(k)?'Paste history below':'Needs ECOS key'}</div></div>`;
+    if(!s)return`<div class="card tile"><div class="k">${esc(nm(k))}<span class="tag missing">missing</span></div><div class="v" style="color:var(--mute)">–</div><div class="d sub" style="margin:0">${/^(IRS|CCS)/.test(k)?'Paste history below':'Not in free sources yet'}</div></div>`;
     const p=s.data,last=p[p.length-1][1],ch=(n)=>p.length>n?last-p[p.length-1-n][1]:0;
     const f=v=>u==='%'?(v*100).toFixed(1)+'bp':u==='fx'||u==='px'?v.toFixed(2):(v/(last-v)*100).toFixed(2)+'%';
     const c1=ch(1),c5=ch(5);
@@ -287,7 +287,7 @@ function renderCurves(){
   const mk=(pref,tens)=>{const ks=tens.map(t=>pref+t).filter(k=>S[k]);if(ks.length<2)return null;return[0,7,30].map(d=>ks.map(k=>[k.replace(pref,''),d?nearest(S[k].data,d):S[k].data.at(-1)[1]]).filter(p=>p[1]!=null))};
   const kt=mk('KTB',['1Y','2Y','3Y','5Y','10Y','20Y','30Y']),cols=['var(--blue)','var(--orange)','var(--aqua)'],labs=['Today','1W ago','1M ago'];
   if(kt){lineChart($('#ktbCurve'),kt.map((p,i)=>({pts:p,c:cols[i],n:labs[i],dash:i>0})),{cat:true,fmt:v=>v.toFixed(2),h:240});$('#ktbLeg').innerHTML=labs.map((l,i)=>`<span style="--c:${cols[i]}">${l}</span>`).join('')}
-  else lineChart($('#ktbCurve'),[{pts:[],c:'',n:''}],{empty:'KTB yields need the ECOS key',h:240});
+  else lineChart($('#ktbCurve'),[{pts:[],c:'',n:''}],{empty:'KTB yields not loaded',h:240});
   const ir=mk('IRS',['1Y','2Y','3Y','5Y','10Y']),cc=mk('CCS',['1Y','2Y','3Y','5Y','10Y']);
   const ls=[];if(ir)ls.push({pts:ir[0],c:'var(--blue)',n:'IRS today'},{pts:ir[2],c:'var(--blue)',n:'IRS 1M ago',dash:true});if(cc)ls.push({pts:cc[0],c:'var(--orange)',n:'CCS today'},{pts:cc[2],c:'var(--orange)',n:'CCS 1M ago',dash:true});
   if(ls.length){const ten=[...new Set(ls.flatMap(l=>l.pts.map(p=>p[0])))];const fix=ls.map(l=>({...l,pts:ten.map(t=>l.pts.find(p=>p[0]===t)).filter(Boolean)}));lineChart($('#swapCurve'),fix,{cat:true,fmt:v=>v.toFixed(2),h:240});$('#swapLeg').innerHTML=ls.map(l=>`<span style="--c:${l.c}">${esc(l.n)}</span>`).join('')}
@@ -323,10 +323,10 @@ function renderNews(){
 function renderSources(){
   const keys=['KTB1Y','KTB2Y','KTB3Y','KTB5Y','KTB10Y','KTB20Y','KTB30Y','CD91','IRS2Y','IRS5Y','IRS10Y','CCS2Y','CCS5Y','CCS10Y','KTBF3Y','KTBF10Y','USDKRW','KOSPI','UST10'];
   const extra=Object.keys(S).filter(k=>!keys.includes(k));
-  $('#srcT tbody').innerHTML=[...keys,...extra].map(k=>{const s=S[k];return`<tr style="cursor:default"><td>${esc(nm(k))}</td><td><span class="tag ${s?esc(s.kind):'missing'}">${s?esc(s.kind):'missing'}</span></td><td>${s?esc(s.data.at(-1)[0]):'–'}</td><td>${s?s.data.length:'–'}</td><td style="text-align:left;white-space:normal">${s?esc(s.source):/^(IRS|CCS)/.test(k)?'No free source. Paste your own below.':/^KTBF/.test(k)?'Derived from cash KTB yields once they load.':'Bank of Korea ECOS: add the ECOS_API_KEY secret.'}</td></tr>`}).join('');
+  $('#srcT tbody').innerHTML=[...keys,...extra].map(k=>{const s=S[k];return`<tr style="cursor:default"><td>${esc(nm(k))}</td><td><span class="tag ${s?esc(s.kind):'missing'}">${s?esc(s.kind):'missing'}</span></td><td>${s?esc(s.data.at(-1)[0]):'–'}</td><td>${s?s.data.length:'–'}</td><td style="text-align:left;white-space:normal">${s?esc(s.source):/^(IRS|CCS)/.test(k)?'No free source. Paste your own below.':/^KTBF/.test(k)?'Derived from cash KTB yields once they load.':'Not in the free sources used. An optional ECOS_API_KEY secret adds it.'}</td></tr>`}).join('');
 }
 function renderNotices(){
-  const n=[];if(!S.KTB3Y)n.push('<b>KTB yields are not loaded yet.</b> They come from the Bank of Korea ECOS API, which needs a free key saved as the <code>ECOS_API_KEY</code> secret in the Dashboard repo. Curve, bond-swap and futures views fill in once it is set.');
+  const n=[];if(!S.KTB3Y)n.push('<b>KTB yields did not load in the last pull.</b> Try Refresh again later.');
   if(!S.IRS5Y&&!S.CCS5Y)n.push('<b>IRS and CCS have no free public source.</b> Paste your own history under Data &amp; sources to switch on IRS/CCS curve, bond-swap and asset-swap spreads.');
   if(S.KTBF3Y?.kind==='proxy')n.push('KTB 3Y and 10Y futures are <b>yield-implied proxies</b> (5% coupon notional bond priced off the cash yield), not exchange prices. Fine for correlations, not for basis trades.');
   $('#notices').innerHTML=n.map(x=>`<div class="notice">${x}</div>`).join('');
